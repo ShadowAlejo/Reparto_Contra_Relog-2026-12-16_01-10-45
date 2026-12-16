@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 1685cac729990354192a1641c8b43963
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 80275
+  packageName: Controllable Forklift Free
+  packageVersion: 1.1
+  assetPath: Assets/FreeForkLift/Scripts/Input/VehicleInputActions.cs
+  uploadId: 905212

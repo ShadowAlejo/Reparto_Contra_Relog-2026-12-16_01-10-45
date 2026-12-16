@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "318674404103",
+    "project_id": "reparto-a-contrarreloj",
+    "storage_bucket": "reparto-a-contrarreloj.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:318674404103:android:ae42ac78610a0faa71bba2",
+        "android_client_info": {
+          "package_name": "com.equipo.repartoacontrarreloj"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwJXnrAOIPHmiJFKA6AtuXH2gpJgrPT0k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
