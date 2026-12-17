@@ -94,7 +94,7 @@ public sealed class PlayableCharacterSpawnZone : MonoBehaviour
 #if MIRROR_PRESENT
         if (NetworkClient.active || NetworkServer.active) return;
 #endif
-        if (Keyboard.current == null)
+        if (Keyboard.current == null || GameplayExitController.IsMenuOpen)
             return;
 
         if (allowHotkeys1To4)

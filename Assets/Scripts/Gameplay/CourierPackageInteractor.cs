@@ -20,7 +20,7 @@ public sealed class CourierPackageInteractor : MonoBehaviour
     }
     private void Update()
     {
-        if (controller == null || !controller.IsLocalControlled || Keyboard.current == null) return;
+        if (controller == null || !controller.IsLocalControlled || Keyboard.current == null || GameplayExitController.IsMenuOpen) return;
         if (manager == null) manager = FindFirstObjectByType<DeliveryOrderManager>();
         if (manager == null) return;
         if (Keyboard.current.qKey.wasPressedThisFrame)

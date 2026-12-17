@@ -36,6 +36,8 @@ public sealed class ScenarioAutoAdvance : MonoBehaviour
             return;
         }
 
+        orderManager.FinalizeSceneIfNeeded();
+
 #if MIRROR_PRESENT
         // En red, el Host cambia la escena para todos. Los clientes esperan ese cambio.
         if (NetworkServer.active && NetworkManager.singleton != null)
@@ -52,7 +54,7 @@ public sealed class ScenarioAutoAdvance : MonoBehaviour
 
     private void OnGUI()
     {
-        if (finishTime < 0f || transitionRequested) return;
+        if (finishTime < 0f || transitionRequested || GameplayExitController.IsMenuOpen) return;
         int seconds = Mathf.CeilToInt(Mathf.Max(0f, transitionDelaySeconds - (Time.unscaledTime - finishTime)));
         string label = "SIGUIENTE: ZONA INDUSTRIAL EN " + seconds + " s";
         var style = new GUIStyle(GUI.skin.box)
@@ -62,6 +64,6 @@ public sealed class ScenarioAutoAdvance : MonoBehaviour
             fontStyle = FontStyle.Bold
         };
         style.normal.textColor = Color.white;
-        GUI.Box(new Rect(Screen.width * .5f - 190f, Screen.height * .5f + 94f, 380f, 38f), label, style);
+        GUI.Box(new Rect(Screen.width * .5f - 190f, Screen.height * .5f + 136f, 380f, 38f), label, style);
     }
 }

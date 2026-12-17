@@ -170,5 +170,75 @@ public sealed class DeliveryScoringTests
         Assert.AreEqual(225, restored.timeBonusScore);
         Assert.AreEqual(26.45f, restored.averageDeliverySeconds, 0.01f);
         Assert.AreEqual(18.2f, restored.fastestDeliverySeconds, 0.01f);
+        Assert.IsTrue(restored.isCompleted);
+    }
+
+    [Test]
+    public void ApplyRoundDeltaToProfile_IncrementalDeliveriesAndSceneClose_DoNotDoubleCount()
+    {
+        var profile = new PlayerProfile();
+
+        // Entrega #1 durante la escena (progreso incremental)
+        FirebasePersistenceService.ApplyRoundDeltaToProfile(
+            profile,
+            sceneId: "Barrio",
+            totalScore: 180,
+            deltaTimeBonusScore: 80,
+            deltaDeliveries: 1,
+            totalRoundDeliveries: 1,
+            averageDeliverySeconds: 18.0f,
+            fastestDeliverySeconds: 18.0f,
+            displayName: "Mateo",
+            incrementMatchesPlayed: true,
+            updateBestAverageTime: false);
+
+        Assert.AreEqual(1, profile.matchesPlayed);
+        Assert.AreEqual(1, profile.deliveriesTotal);
+        Assert.AreEqual(80, profile.timeBonusTotal);
+        Assert.AreEqual(180, profile.bestScoreBarrio);
+        Assert.AreEqual(18.0f, profile.fastestDeliveryBarrioSeconds, 0.01f);
+        // El promedio de ronda solo se consolida como récord al finalizar la escena
+        Assert.AreEqual(0f, profile.bestAvgTimeBarrioSeconds, 0.01f);
+
+        // Entrega #2 en la misma escena (solo suma el delta de entregas y bono, sin incrementar matchesPlayed)
+        FirebasePersistenceService.ApplyRoundDeltaToProfile(
+            profile,
+            sceneId: "Barrio",
+            totalScore: 490,
+            deltaTimeBonusScore: 110,
+            deltaDeliveries: 1,
+            totalRoundDeliveries: 2,
+            averageDeliverySeconds: 24.0f,
+            fastestDeliverySeconds: 18.0f,
+            displayName: "Mateo",
+            incrementMatchesPlayed: false,
+            updateBestAverageTime: false);
+
+        Assert.AreEqual(1, profile.matchesPlayed);
+        Assert.AreEqual(2, profile.deliveriesTotal);
+        Assert.AreEqual(190, profile.timeBonusTotal);
+        Assert.AreEqual(490, profile.bestScoreBarrio);
+        Assert.AreEqual(0f, profile.bestAvgTimeBarrioSeconds, 0.01f);
+
+        // Cierre de escena sin entregas adicionales (delta 0, consolida mejor promedio de ronda)
+        FirebasePersistenceService.ApplyRoundDeltaToProfile(
+            profile,
+            sceneId: "Barrio",
+            totalScore: 490,
+            deltaTimeBonusScore: 0,
+            deltaDeliveries: 0,
+            totalRoundDeliveries: 2,
+            averageDeliverySeconds: 24.0f,
+            fastestDeliverySeconds: 18.0f,
+            displayName: "Mateo",
+            incrementMatchesPlayed: false,
+            updateBestAverageTime: true);
+
+        Assert.AreEqual(1, profile.matchesPlayed);
+        Assert.AreEqual(2, profile.deliveriesTotal);
+        Assert.AreEqual(190, profile.timeBonusTotal);
+        Assert.AreEqual(490, profile.bestScoreBarrio);
+        Assert.AreEqual(18.0f, profile.fastestDeliveryBarrioSeconds, 0.01f);
+        Assert.AreEqual(24.0f, profile.bestAvgTimeBarrioSeconds, 0.01f);
     }
 }

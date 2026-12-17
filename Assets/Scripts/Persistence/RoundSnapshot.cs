@@ -13,13 +13,14 @@ public sealed class RoundSnapshot
     public float fastestDeliverySeconds;
     public int teamSize;
     public string finishedAt;
+    public bool isCompleted;
 
     public RoundSnapshot()
     {
     }
 
-    public RoundSnapshot(string id, string scene, int points, int count, int players, string finished)
-        : this(id, scene, points, points, 0, count, 0f, 0f, players, finished)
+    public RoundSnapshot(string id, string scene, int points, int count, int players, string finished, bool completed = true)
+        : this(id, scene, points, points, 0, count, 0f, 0f, players, finished, completed)
     {
     }
 
@@ -33,7 +34,8 @@ public sealed class RoundSnapshot
         float avgSeconds,
         float fastestSeconds,
         int players,
-        string finished)
+        string finished,
+        bool completed = true)
     {
         matchId = id;
         sceneId = scene;
@@ -45,5 +47,6 @@ public sealed class RoundSnapshot
         fastestDeliverySeconds = fastestSeconds;
         teamSize = players;
         finishedAt = finished;
+        isCompleted = completed;
     }
 }

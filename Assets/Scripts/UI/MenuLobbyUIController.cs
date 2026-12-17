@@ -425,6 +425,11 @@ public sealed class MenuLobbyUIController : MonoBehaviour
 
     private static void HandleQuit()
     {
+        if (GameplayExitController.Instance != null)
+        {
+            GameplayExitController.Instance.RequestQuitApplication();
+            return;
+        }
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else

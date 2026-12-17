@@ -101,7 +101,7 @@ public sealed class CourierThirdPersonCamera : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (allowOverviewToggle && Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame)
+        if (!GameplayExitController.IsMenuOpen && allowOverviewToggle && Keyboard.current != null && Keyboard.current.vKey.wasPressedThisFrame)
         {
             inOverviewMode = !inOverviewMode;
         }
@@ -134,6 +134,9 @@ public sealed class CourierThirdPersonCamera : MonoBehaviour
 
     private void HandleOrbitAndZoomInput()
     {
+        if (GameplayExitController.IsMenuOpen)
+            return;
+
         if (Mouse.current != null)
         {
             float scroll = Mouse.current.scroll.ReadValue().y;

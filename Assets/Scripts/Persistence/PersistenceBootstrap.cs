@@ -19,6 +19,7 @@ public sealed class PersistenceBootstrap : MonoBehaviour
         DontDestroyOnLoad(root);
         root.AddComponent<FirebasePersistenceService>();
         root.AddComponent<PersistenceBootstrap>();
+        root.AddComponent<GameplayExitController>();
     }
 
     private void Awake()
@@ -48,6 +49,11 @@ public sealed class PersistenceBootstrap : MonoBehaviour
     }
 
     public void SetProfile(PlayerProfile value) { Profile = value; }
+
+    private void Update()
+    {
+        Results?.TickAutoRetry();
+    }
 
     private void OnDestroy()
     {

@@ -163,7 +163,9 @@ public sealed class CourierCharacterController : MonoBehaviour
         bool jumpPressed = false;
         bool celebratePressed = false;
 
-        if (isLocalControlled)
+        bool menuBlocked = GameplayExitController.IsMenuOpen;
+
+        if (isLocalControlled && !menuBlocked)
         {
             if (Keyboard.current != null)
             {
@@ -259,7 +261,7 @@ public sealed class CourierCharacterController : MonoBehaviour
 
     private Vector2 ReadMoveInput()
     {
-        if (!isLocalControlled)
+        if (!isLocalControlled || GameplayExitController.IsMenuOpen)
             return Vector2.zero;
 
         Vector2 kb = Vector2.zero;
@@ -286,7 +288,7 @@ public sealed class CourierCharacterController : MonoBehaviour
 
     private bool ReadSprintInput()
     {
-        if (!isLocalControlled)
+        if (!isLocalControlled || GameplayExitController.IsMenuOpen)
             return false;
 
         bool sprint = false;

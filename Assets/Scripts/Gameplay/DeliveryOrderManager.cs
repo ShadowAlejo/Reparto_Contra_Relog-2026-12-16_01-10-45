@@ -96,6 +96,9 @@ public sealed class DeliveryOrderManager :
     private Texture2D hudPixel;
     private bool roundStarted;
     private string matchId;
+    private string cachedSceneName;
+    private int lastProgressSavedDeliveries;
+    private RoundSnapshot latestProgressResult;
     private RoundSnapshot completedResult;
     private bool initialized;
 
@@ -110,8 +113,11 @@ public sealed class DeliveryOrderManager :
     public float FastestDeliverySeconds => fastestDeliverySeconds;
     public DeliveryScoringConfig ScoringConfig => scoringConfig;
     public bool RoundFinished => roundStarted && remaining <= 0f;
+    public RoundSnapshot LatestProgressResult => latestProgressResult;
     public RoundSnapshot CompletedResult => completedResult;
+    public event Action<RoundSnapshot> RoundProgressUpdated;
     public event Action<RoundSnapshot> RoundCompleted;
+    public static event Action<DeliveryOrderManager> ManagerActivated;
 
     private static double CurrentClock
     {
@@ -133,6 +139,11 @@ public sealed class DeliveryOrderManager :
         heavyVisual = heavy;
     }
 
+    private void OnEnable()
+    {
+        ManagerActivated?.Invoke(this);
+    }
+
     private void Start()
     {
         InitializeScene();
@@ -150,6 +161,7 @@ public sealed class DeliveryOrderManager :
     {
         if (initialized) return;
         initialized = true;
+        cachedSceneName = gameObject.scene.name;
         if (scoringConfig == null) scoringConfig = new DeliveryScoringConfig();
 
         points.AddRange(FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None));
@@ -184,6 +196,10 @@ public sealed class DeliveryOrderManager :
             remaining = roundStarted ? Mathf.Max(0f, (float)(networkRoundEndTime - NetworkTime.time)) : roundSeconds;
             UpdatePackagePositions();
             UpdateNavigation();
+            if (roundStarted && delivered > lastProgressSavedDeliveries && !string.IsNullOrEmpty(syncedMatchId))
+            {
+                EmitDeliveryProgress(syncedMatchId, Mathf.Max(1, syncedTeamSize));
+            }
             if (roundStarted && remaining <= 0f && completedResult == null && !string.IsNullOrEmpty(syncedMatchId))
             {
                 EmitCompletedRound(syncedMatchId, Mathf.Max(1, syncedTeamSize));
@@ -264,12 +280,17 @@ public sealed class DeliveryOrderManager :
         return lobby != null ? Mathf.Max(1, lobby.GetOccupiedCount()) : 1;
     }
 
-    private void EmitCompletedRound(string roundMatchId, int teamSize)
+    private string ResolveActiveMatchId()
     {
-        if (completedResult != null) return;
-        completedResult = new RoundSnapshot(
+        return !string.IsNullOrEmpty(matchId) ? matchId : syncedMatchId;
+    }
+
+    private RoundSnapshot BuildSnapshot(string roundMatchId, int teamSize, bool isCompleted)
+    {
+        string sceneName = !string.IsNullOrEmpty(cachedSceneName) ? cachedSceneName : gameObject.scene.name;
+        return new RoundSnapshot(
             roundMatchId,
-            gameObject.scene.name,
+            sceneName,
             score,
             baseScore,
             timeBonusScore,
@@ -277,8 +298,39 @@ public sealed class DeliveryOrderManager :
             AverageDeliverySeconds,
             fastestDeliverySeconds,
             Mathf.Max(1, teamSize),
-            DateTime.UtcNow.ToString("o"));
+            DateTime.UtcNow.ToString("o"),
+            isCompleted);
+    }
+
+    private void EmitDeliveryProgress(string roundMatchId, int teamSize)
+    {
+        if (string.IsNullOrEmpty(roundMatchId) || completedResult != null) return;
+        lastProgressSavedDeliveries = delivered;
+        latestProgressResult = BuildSnapshot(roundMatchId, teamSize, isCompleted: false);
+        RoundProgressUpdated?.Invoke(latestProgressResult);
+    }
+
+    private void EmitCompletedRound(string roundMatchId, int teamSize)
+    {
+        if (completedResult != null || string.IsNullOrEmpty(roundMatchId)) return;
+        lastProgressSavedDeliveries = delivered;
+        completedResult = BuildSnapshot(roundMatchId, teamSize, isCompleted: true);
+        latestProgressResult = completedResult;
         RoundCompleted?.Invoke(completedResult);
+    }
+
+    public void FinalizeSceneIfNeeded()
+    {
+        if (!roundStarted || completedResult != null) return;
+        string activeMatchId = ResolveActiveMatchId();
+        if (string.IsNullOrEmpty(activeMatchId)) return;
+
+        // Si el jugador jugó y sale o cambia de escena (o terminó con entregas / tiempo agotado),
+        // sellamos el resultado final de la escena para no perder datos ni dejar la ronda abierta.
+        if (delivered <= 0 && remaining > 0f) return;
+
+        int teamSize = Mathf.Max(1, syncedTeamSize > 0 ? syncedTeamSize : ResolveCurrentTeamSize());
+        EmitCompletedRound(activeMatchId, teamSize);
     }
 
     public DeliveryScoreBreakdown EvaluateLiveOrder(DeliveryOrder order)
@@ -457,6 +509,10 @@ public sealed class DeliveryOrderManager :
         Release(o);
         if (o.package != null) Destroy(o.package.gameObject);
         PublishOrder(o);
+
+        int currentTeamSize = ResolveCurrentTeamSize();
+        syncedTeamSize = currentTeamSize;
+        EmitDeliveryProgress(ResolveActiveMatchId(), currentTeamSize);
 
         string scoreDetail = breakdown.timeBonusPoints > 0
             ? $"+{breakdown.totalPoints} pts ({breakdown.basePoints} + {breakdown.timeBonusPoints} rapidez)"
@@ -762,14 +818,36 @@ public sealed class DeliveryOrderManager :
 
         if (remaining <= 0f)
         {
-            DrawRect(new Rect(width * .5f - 280, height * .5f - 96, 560, 182), panel);
-            DrawText(new Rect(width * .5f - 260, height * .5f - 82, 520, 36), "FIN DE RONDA", 28, mint, true, TextAnchor.MiddleCenter);
-            DrawText(new Rect(width * .5f - 260, height * .5f - 40, 520, 34), $"{delivered} entregas   •   {score} puntos", 22, ink, true, TextAnchor.MiddleCenter);
-            DrawText(new Rect(width * .5f - 260, height * .5f - 2, 520, 24), $"Base: {baseScore} pts   |   Bono de velocidad: +{timeBonusScore} pts", 15, mint, true, TextAnchor.MiddleCenter);
+            DrawRect(new Rect(width * .5f - 280, height * .5f - 108, 560, 236), panel);
+            DrawText(new Rect(width * .5f - 260, height * .5f - 94, 520, 36), "FIN DE RONDA", 28, mint, true, TextAnchor.MiddleCenter);
+            DrawText(new Rect(width * .5f - 260, height * .5f - 52, 520, 34), $"{delivered} entregas   •   {score} puntos", 22, ink, true, TextAnchor.MiddleCenter);
+            DrawText(new Rect(width * .5f - 260, height * .5f - 14, 520, 24), $"Base: {baseScore} pts   |   Bono de velocidad: +{timeBonusScore} pts", 15, mint, true, TextAnchor.MiddleCenter);
             string speedSummary = delivered > 0
                 ? $"Promedio: {AverageDeliverySeconds:0.0} s   |   Entrega más rápida: {fastestDeliverySeconds:0.0} s"
                 : "Sin entregas completadas en esta ronda";
-            DrawText(new Rect(width * .5f - 260, height * .5f + 28, 520, 24), speedSummary, 14, muted, false, TextAnchor.MiddleCenter);
+            DrawText(new Rect(width * .5f - 260, height * .5f + 16, 520, 24), speedSummary, 14, muted, false, TextAnchor.MiddleCenter);
+
+            if (!GameplayExitController.IsMenuOpen)
+            {
+                Rect menuEndBtn = new Rect(width * .5f - 236, height * .5f + 58, 224, 42);
+                Rect quitEndBtn = new Rect(width * .5f + 12, height * .5f + 58, 224, 42);
+
+                DrawRect(menuEndBtn, new Color(.14f, .24f, .36f, 1f));
+                DrawRect(new Rect(menuEndBtn.x, menuEndBtn.y, 4, menuEndBtn.height), orange);
+                DrawText(new Rect(menuEndBtn.x + 8, menuEndBtn.y + 4, menuEndBtn.width - 14, 34), "VOLVER AL MENÚ", 14, ink, true, TextAnchor.MiddleCenter);
+                if (DrawHudButton(menuEndBtn) && GameplayExitController.Instance != null)
+                {
+                    GameplayExitController.Instance.RequestReturnToMenu();
+                }
+
+                DrawRect(quitEndBtn, new Color(.34f, .11f, .14f, 1f));
+                DrawRect(new Rect(quitEndBtn.x, quitEndBtn.y, 4, quitEndBtn.height), new Color(.88f, .27f, .29f, 1f));
+                DrawText(new Rect(quitEndBtn.x + 8, quitEndBtn.y + 4, quitEndBtn.width - 14, 34), "SALIR DEL JUEGO", 14, ink, true, TextAnchor.MiddleCenter);
+                if (DrawHudButton(quitEndBtn) && GameplayExitController.Instance != null)
+                {
+                    GameplayExitController.Instance.RequestQuitApplication();
+                }
+            }
         }
         else if (carried != null && carried.state == DeliveryOrderState.EsperandoCompanero)
         {
@@ -818,9 +896,18 @@ public sealed class DeliveryOrderManager :
             DrawRect(new Rect(width * .5f - 290, 24, 580, 46), new Color(.09f, .17f, .2f, .96f));
             DrawText(new Rect(width * .5f - 276, 30, 552, 34), message, 16, ink, true, TextAnchor.MiddleCenter);
         }
-        DrawRect(new Rect(width - 487, height - 55, 467, 38), panel);
-        DrawText(new Rect(width - 475, height - 49, 444, 26), "E  Recoger / entregar     Q  Soltar     R  Reaparecer", 14, ink);
+        DrawRect(new Rect(width - 575, height - 55, 555, 38), panel);
+        DrawText(new Rect(width - 563, height - 49, 532, 26), "E  Recoger / entregar     Q  Soltar     R  Reaparecer     ESC  Salir", 14, ink);
         GUI.matrix = previousMatrix;
+    }
+
+    private static bool DrawHudButton(Rect rect)
+    {
+        Color prev = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, 0.01f);
+        bool clicked = GUI.Button(rect, GUIContent.none);
+        GUI.color = prev;
+        return clicked;
     }
 
     private void DrawRect(Rect rect, Color color)
@@ -844,8 +931,14 @@ public sealed class DeliveryOrderManager :
         GUI.Label(rect, text, style);
     }
 
+    private void OnApplicationQuit()
+    {
+        FinalizeSceneIfNeeded();
+    }
+
     private void OnDestroy()
     {
+        FinalizeSceneIfNeeded();
         if (hudPixel != null) Destroy(hudPixel);
     }
 
