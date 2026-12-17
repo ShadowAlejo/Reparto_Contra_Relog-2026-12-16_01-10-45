@@ -146,6 +146,32 @@ public sealed class DeliveryScoringTests
     }
 
     [Test]
+    public void AddDelivery_IsIndividual_AndHeavyGivesFullPointsToBothPlayers()
+    {
+        var heavy = DeliveryScoringCalculator.EvaluateDelivery(config, PackageType.Pesado, 10f, 100f);
+        var light = DeliveryScoringCalculator.EvaluateDelivery(config, PackageType.Liviano, 100f, 100f);
+
+        var a = new PlayerScoreEntry { netId = 1 };
+        var b = new PlayerScoreEntry { netId = 2 };
+
+        // Pesado: ambos reciben el 100%
+        a = DeliveryScoringCalculator.AddDelivery(a, heavy);
+        b = DeliveryScoringCalculator.AddDelivery(b, heavy);
+        Assert.AreEqual(400, a.score);
+        Assert.AreEqual(400, b.score);
+        Assert.AreEqual(1, a.delivered);
+        Assert.AreEqual(1, b.delivered);
+
+        // Liviano: solo suma al jugador que lo entrega
+        a = DeliveryScoringCalculator.AddDelivery(a, light);
+        Assert.AreEqual(500, a.score);
+        Assert.AreEqual(2, a.delivered);
+        Assert.AreEqual(400, b.score);
+        Assert.AreEqual(1, b.delivered);
+        Assert.AreEqual(10f, a.fastestDeliverySeconds, 0.01f);
+    }
+
+    [Test]
     public void RoundSnapshot_JsonSerialization_PreservesExtendedFields()
     {
         var original = new RoundSnapshot(

@@ -24,7 +24,7 @@ public sealed class PlayerProfile
 [DisallowMultipleComponent]
 public sealed class FirebasePersistenceService : MonoBehaviour
 {
-    public const int CurrentScoringVersion = 2;
+    public const int CurrentScoringVersion = 3;
 
     public static FirebasePersistenceService Instance { get; private set; }
     public bool IsReady { get; private set; }
@@ -273,6 +273,7 @@ public sealed class FirebasePersistenceService : MonoBehaviour
                 { "fastestDeliverySeconds", Math.Round(finalFastest, 2) },
                 { "teamSize", result.teamSize },
                 { "scoringVersion", CurrentScoringVersion },
+                { "scoringMode", "individual" },
                 { "updatedAt", FieldValue.ServerTimestamp },
                 { "status", targetStatus }
             };

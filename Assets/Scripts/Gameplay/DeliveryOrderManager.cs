@@ -44,6 +44,19 @@ public struct NetworkOrderSnapshot
 }
 #endif
 
+/// <summary>Puntaje individual de un repartidor (clave = netId de su personaje; 0 en modo offline).</summary>
+[Serializable]
+public struct PlayerScoreEntry
+{
+    public uint netId;
+    public int score;
+    public int baseScore;
+    public int timeBonusScore;
+    public int delivered;
+    public float totalDeliverySeconds;
+    public float fastestDeliverySeconds;
+}
+
 [DisallowMultipleComponent]
 public sealed class DeliveryOrderManager :
 #if MIRROR_PRESENT
@@ -69,24 +82,63 @@ public sealed class DeliveryOrderManager :
 #if MIRROR_PRESENT
     [SyncVar] private double networkRoundEndTime;
     [SyncVar] private string syncedMatchId;
-    [SyncVar] private int score;
-    [SyncVar] private int baseScore;
-    [SyncVar] private int timeBonusScore;
-    [SyncVar] private int delivered;
-    [SyncVar] private float totalDeliverySeconds;
-    [SyncVar] private float fastestDeliverySeconds;
     [SyncVar] private int syncedTeamSize = 1;
     private readonly SyncList<NetworkOrderSnapshot> replicatedOrders = new SyncList<NetworkOrderSnapshot>();
+    private readonly SyncList<PlayerScoreEntry> playerScores = new SyncList<PlayerScoreEntry>();
 #else
     private string syncedMatchId;
-    private int score;
-    private int baseScore;
-    private int timeBonusScore;
-    private int delivered;
-    private float totalDeliverySeconds;
-    private float fastestDeliverySeconds;
     private int syncedTeamSize = 1;
+    private readonly List<PlayerScoreEntry> playerScores = new List<PlayerScoreEntry>();
 #endif
+
+    // Puntaje INDIVIDUAL: estas propiedades devuelven siempre los valores del jugador local.
+    private int score => LocalEntry.score;
+    private int baseScore => LocalEntry.baseScore;
+    private int timeBonusScore => LocalEntry.timeBonusScore;
+    private int delivered => LocalEntry.delivered;
+    private float totalDeliverySeconds => LocalEntry.totalDeliverySeconds;
+    private float fastestDeliverySeconds => LocalEntry.fastestDeliverySeconds;
+
+    private PlayerScoreEntry LocalEntry
+    {
+        get
+        {
+            uint id = LocalNetId();
+            for (int i = 0; i < playerScores.Count; i++)
+                if (playerScores[i].netId == id) return playerScores[i];
+            return default;
+        }
+    }
+
+    private static uint LocalNetId()
+    {
+#if MIRROR_PRESENT
+        if ((NetworkClient.active || NetworkServer.active) && NetworkClient.localPlayer != null)
+            return NetworkClient.localPlayer.netId;
+#endif
+        return 0;
+    }
+
+    private static uint KeyFor(CourierPackageInteractor courier)
+    {
+#if MIRROR_PRESENT
+        var identity = courier != null ? courier.GetComponent<NetworkIdentity>() : null;
+        if (identity != null) return identity.netId;
+#endif
+        return 0;
+    }
+
+    private void AddScoreToPlayer(CourierPackageInteractor courier, DeliveryScoreBreakdown breakdown)
+    {
+        uint id = KeyFor(courier);
+        for (int i = 0; i < playerScores.Count; i++)
+        {
+            if (playerScores[i].netId != id) continue;
+            playerScores[i] = DeliveryScoringCalculator.AddDelivery(playerScores[i], breakdown);
+            return;
+        }
+        playerScores.Add(DeliveryScoringCalculator.AddDelivery(new PlayerScoreEntry { netId = id }, breakdown));
+    }
 
     private int nextId = 1;
     private string message = "Acércate a una caja y pulsa E para recoger";
@@ -216,6 +268,9 @@ public sealed class DeliveryOrderManager :
         remaining = Mathf.Max(0f, remaining - Time.deltaTime);
 
         if (remaining <= 0f && completedResult != null) return;
+
+        if (roundStarted && delivered > lastProgressSavedDeliveries && !string.IsNullOrEmpty(ResolveActiveMatchId()))
+            EmitDeliveryProgress(ResolveActiveMatchId(), ResolveCurrentTeamSize());
 
         foreach (var o in orders)
         {
@@ -497,22 +552,15 @@ public sealed class DeliveryOrderManager :
         o.state = DeliveryOrderState.Entregado;
 
         DeliveryScoreBreakdown breakdown = EvaluateLiveOrder(o);
-        score += breakdown.totalPoints;
-        baseScore += breakdown.basePoints;
-        timeBonusScore += breakdown.timeBonusPoints;
-        delivered++;
-        totalDeliverySeconds += breakdown.elapsedSeconds;
-        fastestDeliverySeconds = DeliveryScoringCalculator.UpdateBestPositiveTime(
-            fastestDeliverySeconds,
-            breakdown.elapsedSeconds);
+        // Puntaje individual: cada repartidor que carga el paquete recibe el 100% (pesado => ambos).
+        foreach (var carrier in o.carriers)
+            AddScoreToPlayer(carrier, breakdown);
 
         Release(o);
         if (o.package != null) Destroy(o.package.gameObject);
         PublishOrder(o);
 
-        int currentTeamSize = ResolveCurrentTeamSize();
-        syncedTeamSize = currentTeamSize;
-        EmitDeliveryProgress(ResolveActiveMatchId(), currentTeamSize);
+        syncedTeamSize = ResolveCurrentTeamSize();
 
         string scoreDetail = breakdown.timeBonusPoints > 0
             ? $"+{breakdown.totalPoints} pts ({breakdown.basePoints} + {breakdown.timeBonusPoints} rapidez)"
@@ -772,7 +820,7 @@ public sealed class DeliveryOrderManager :
         DrawText(new Rect(width - 388, 26, 110, 18), "TIEMPO", 12, muted, true);
         DrawText(new Rect(width - 388, 46, 110, 38), $"{Mathf.FloorToInt(remaining / 60):00}:{Mathf.FloorToInt(remaining % 60):00}", 30, remaining < 60 ? orange : ink, true);
         DrawRect(new Rect(width - 267, 32, 1, 58), new Color(.25f, .32f, .38f));
-        DrawText(new Rect(width - 252, 26, 126, 18), "PUNTOS", 12, muted, true);
+        DrawText(new Rect(width - 252, 26, 126, 18), "TUS PUNTOS", 12, muted, true);
         DrawText(new Rect(width - 252, 44, 126, 30), score.ToString(), 25, ink, true);
         DrawText(new Rect(width - 252, 74, 126, 16), timeBonusScore > 0 ? $"+{timeBonusScore} rapidez" : "sin bono aún", 11, timeBonusScore > 0 ? mint : muted);
         DrawText(new Rect(width - 118, 26, 94, 18), "ENTREGAS", 12, muted, true);
@@ -819,7 +867,7 @@ public sealed class DeliveryOrderManager :
         if (remaining <= 0f)
         {
             DrawRect(new Rect(width * .5f - 280, height * .5f - 108, 560, 236), panel);
-            DrawText(new Rect(width * .5f - 260, height * .5f - 94, 520, 36), "FIN DE RONDA", 28, mint, true, TextAnchor.MiddleCenter);
+            DrawText(new Rect(width * .5f - 260, height * .5f - 94, 520, 36), "FIN DE RONDA - TU RESULTADO", 28, mint, true, TextAnchor.MiddleCenter);
             DrawText(new Rect(width * .5f - 260, height * .5f - 52, 520, 34), $"{delivered} entregas   •   {score} puntos", 22, ink, true, TextAnchor.MiddleCenter);
             DrawText(new Rect(width * .5f - 260, height * .5f - 14, 520, 24), $"Base: {baseScore} pts   |   Bono de velocidad: +{timeBonusScore} pts", 15, mint, true, TextAnchor.MiddleCenter);
             string speedSummary = delivered > 0

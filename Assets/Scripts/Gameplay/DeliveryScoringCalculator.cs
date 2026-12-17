@@ -115,6 +115,18 @@ public static class DeliveryScoringCalculator
         return new DeliveryScoreBreakdown(basePoints, bonusPoints, clampedElapsed, safeTarget, speedRatio);
     }
 
+    /// <summary>Suma una entrega al puntaje individual de un jugador.</summary>
+    public static PlayerScoreEntry AddDelivery(PlayerScoreEntry entry, DeliveryScoreBreakdown breakdown)
+    {
+        entry.score += breakdown.totalPoints;
+        entry.baseScore += breakdown.basePoints;
+        entry.timeBonusScore += breakdown.timeBonusPoints;
+        entry.delivered++;
+        entry.totalDeliverySeconds += breakdown.elapsedSeconds;
+        entry.fastestDeliverySeconds = UpdateBestPositiveTime(entry.fastestDeliverySeconds, breakdown.elapsedSeconds);
+        return entry;
+    }
+
     /// <summary>
     /// Actualiza un récord de menor tiempo en segundos (0 significa sin marca previa).
     /// Ignora candidatos menores o iguales a 0 (ej. rondas con 0 entregas).

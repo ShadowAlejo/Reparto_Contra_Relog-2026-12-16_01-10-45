@@ -353,7 +353,7 @@ public sealed class GameplayExitController : MonoBehaviour
                 22, mint, true, TextAnchor.MiddleCenter);
 
             string progressLine = orderManager != null
-                ? $"Progreso actual en escena: {currentDeliveries} entregas  •  {currentScore} puntos"
+                ? $"Tu progreso: {currentDeliveries} entregas  •  {currentScore} puntos"
                 : "Tu progreso sincronizado está respaldado.";
             DrawLabel(new Rect(modal.x + 28f, modal.y + 60f, modal.width - 56f, 24f),
                 progressLine, 14, ink, true, TextAnchor.MiddleCenter);
